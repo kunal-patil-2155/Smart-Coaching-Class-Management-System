@@ -1,0 +1,107 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Function to check if user is logged in
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Function to check if user is an admin
+    function isAdmin() {
+      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    
+    // Function to check if user is a student
+    function isStudent() {
+      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'student';
+    }
+
+    // Function to get the current user's studentId
+    function getStudentId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.studentId;
+    }
+
+    // Function to get the current user's studentDocId
+    function getStudentDocId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.studentDocId;
+    }
+
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+      allow create: if isAdmin();
+      allow update: if isAdmin() || (
+        isAuthenticated() && 
+        request.auth.uid == userId && 
+        request.resource.data.role == resource.data.role && 
+        request.resource.data.studentId == resource.data.studentId &&
+        (
+          !("studentDocId" in resource.data) || 
+          ("studentDocId" in request.resource.data && request.resource.data.studentDocId == resource.data.studentDocId)
+        ) &&
+        (
+          !("studentDocId" in request.resource.data) || 
+          get(/databases/$(database)/documents/students/$(request.resource.data.studentDocId)).data.studentId == resource.data.studentId
+        )
+      );
+      allow delete: if isAdmin();
+    }
+    
+    match /settings/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+    
+    // Administrative logic
+    match /courses/{docId} { allow read: if isAuthenticated(); allow write: if isAdmin(); }
+    match /years/{docId} { allow read: if isAuthenticated(); allow write: if isAdmin(); }
+    match /semesters/{docId} { allow read: if isAuthenticated(); allow write: if isAdmin(); }
+    match /subjects/{docId} { allow read: if isAuthenticated(); allow write: if isAdmin(); }
+    match /batches/{docId} { allow read: if isAuthenticated(); allow write: if isAdmin(); }
+    
+    match /students/{docId} {
+      allow read: if isAdmin() || (isStudent() && resource.data.studentId == getStudentId());
+      allow write: if isAdmin();
+    }
+
+    match /attendance/{docId} {
+      allow read: if isAdmin() || (isStudent() && resource.data.studentId == getStudentDocId());
+      allow write: if isAdmin();
+    }
+
+    match /fees/{docId} {
+      allow read: if isAdmin() || (isStudent() && resource.data.studentId == getStudentDocId());
+      allow write: if isAdmin();
+    }
+
+    match /payments/{docId} {
+      allow read: if isAdmin() || (isStudent() && resource.data.studentId == getStudentDocId());
+      allow write: if isAdmin();
+    }
+
+    match /tests/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    match /results/{docId} {
+      allow read: if isAdmin() || (isStudent() && resource.data.studentId == getStudentDocId());
+      allow write: if isAdmin();
+    }
+
+    match /materials/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    match /announcements/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    match /timetable/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+  }
+}

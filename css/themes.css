@@ -1,0 +1,101 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+    /* Primary: Deep professional blue/indigo family */
+    --primary-color: #4F46E5; /* Indigo 600 */
+    --primary-hover: #4338CA; /* Indigo 700 */
+    --primary-light: #EEF2FF; /* Indigo 50 */
+    
+    /* Secondary: Clean neutral tones */
+    --secondary-color: #64748B; /* Slate 500 */
+    
+    /* Semantics */
+    --success-color: #10B981; /* Emerald 500 */
+    --success-bg: #D1FAE5;
+    --warning-color: #F59E0B; /* Amber 500 */
+    --warning-bg: #FEF3C7;
+    --danger-color: #EF4444; /* Red 500 */
+    --danger-bg: #FEE2E2;
+    --info-color: #3B82F6; /* Blue 500 */
+    --info-bg: #DBEAFE;
+    
+    /* Surfaces & Backgrounds */
+    --bg-color: #F8FAFC; /* Slate 50 */
+    --surface-color: #FFFFFF;
+    --surface-hover: #F1F5F9; /* Slate 100 */
+    --border-color: #E2E8F0; /* Slate 200 */
+    --border-focus: #94A3B8;
+    
+    /* Text */
+    --text-primary: #0F172A; /* Slate 900 */
+    --text-secondary: #475569; /* Slate 600 */
+    --text-muted: #94A3B8; /* Slate 400 */
+    --text-light: #FFFFFF;
+    
+    /* Sidebar */
+    --sidebar-bg: #FFFFFF;
+    --sidebar-active: #EEF2FF;
+    --sidebar-active-text: #4F46E5;
+    --sidebar-border: #E2E8F0;
+    
+    /* Border Radius */
+    --radius-sm: 8px;
+    --radius-md: 10px; /* Buttons, Inputs */
+    --radius-lg: 16px; /* Cards */
+    --radius-xl: 20px; /* Modals */
+    --radius-full: 9999px;
+    
+    /* Spacing */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+    --space-12: 48px;
+    
+    /* Shadows */
+    --shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+    --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.05), 0 2px 4px -2px rgba(15, 23, 42, 0.05);
+    --shadow-lg: 0 10px 15px -3px rgba(15, 23, 42, 0.05), 0 4px 6px -4px rgba(15, 23, 42, 0.02);
+    --shadow-xl: 0 20px 25px -5px rgba(15, 23, 42, 0.05), 0 8px 10px -6px rgba(15, 23, 42, 0.01);
+    
+    /* Typography */
+    --font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    
+    /* Transitions */
+    --transition: all 0.2s ease-in-out;
+}
+
+[data-theme="dark"] {
+    --primary-color: #6366F1; /* Indigo 500 */
+    --primary-hover: #818CF8; /* Indigo 400 */
+    --primary-light: #3730A3; /* Indigo 800 */
+    
+    --bg-color: #0F172A; /* Slate 900 */
+    --surface-color: #1E293B; /* Slate 800 */
+    --surface-hover: #334155; /* Slate 700 */
+    --border-color: #334155; /* Slate 700 */
+    --border-focus: #475569;
+    
+    --text-primary: #F8FAFC; /* Slate 50 */
+    --text-secondary: #94A3B8; /* Slate 400 */
+    --text-muted: #64748B; /* Slate 500 */
+    
+    --sidebar-bg: #1E293B;
+    --sidebar-active: #312E81; /* Indigo 900 */
+    --sidebar-active-text: #818CF8;
+    --sidebar-border: #334155;
+    
+    --success-bg: rgba(16, 185, 129, 0.15);
+    --warning-bg: rgba(245, 158, 11, 0.15);
+    --danger-bg: rgba(239, 68, 68, 0.15);
+    --info-bg: rgba(59, 130, 246, 0.15);
+    
+    --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4);
+    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+    --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.6);
+}
