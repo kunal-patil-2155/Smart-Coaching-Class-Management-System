@@ -10,12 +10,11 @@ const Results = {
         const isAdmin = window.currentUserRole === 'admin';
         if (isAdmin) {
             return `
-
-            <div class="dashboard-header" style="margin-bottom: var(--space-6);">
-                <h2 style="font-size: 28px; margin-bottom: var(--space-2);">Results</h2>
-                <p style="color: var(--text-secondary);">Record and analyze student test performance.</p>
-            </div>
-            <div class="card">
+                <div class="dashboard-header" style="margin-bottom: var(--space-6);">
+                    <h2 style="font-size: 28px; margin-bottom: var(--space-2);">Results</h2>
+                    <p style="color: var(--text-secondary);">Record and analyze student test performance.</p>
+                </div>
+                <div class="card">
                     <div class="card-header">
                         <h3 class="card-title">Manage Results</h3>
                     </div>
@@ -37,12 +36,16 @@ const Results = {
             `;
         } else {
             return `
+                <div class="dashboard-header" style="margin-bottom: var(--space-6);">
+                    <h2 style="font-size: 28px; margin-bottom: var(--space-2);">My Results</h2>
+                    <p style="color: var(--text-secondary);">Your academic performance.</p>
+                </div>
                 <div class="card">
                     <div class="card-header">
-                        <h3 class="card-title">My Results</h3>
+                        <h3 class="card-title">Test Results</h3>
                     </div>
-                    <div id="results-area">
-                        <div class="loader-container"><div class="spinner"></div></div>
+                    <div id="results-area" style="padding: 0;">
+                        <div class="loader-container" style="padding: var(--space-6);"><div class="spinner"></div></div>
                     </div>
                 </div>
             `;
@@ -193,7 +196,6 @@ const Results = {
                             }
                         }
                         showToast('Results saved successfully', 'success');
-                        // Reload the view
                         select.dispatchEvent(new Event('change'));
                     } catch (e) {
                         console.error(e);
@@ -231,48 +233,47 @@ const Results = {
                     subjectService.getAll()
                 ]);
                 
-                const html = `
-                    <div class="table-responsive">
-                        <table class="table">
-                            <thead>
-                                <tr>
-                                    <th>Date</th>
-                                    <th>Test Name</th>
-                                    <th>Subject</th>
-                                    <th>Score</th>
-                                    <th>Percentage</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                ${results.map(r => {
-                                    const test = tests.find(t => t.id === r.testId);
-                                    if(!test) return '';
-                                    const subject = subjects.find(s => s.id === test.subjectId);
-                                    const pct = ((r.obtainedMarks / r.maxMarks) * 100).toFixed(1);
-                                    
-                                    let badgeClass = 'badge-success';
-                                    if (pct < 40) badgeClass = 'badge-danger';
-                                    else if (pct < 60) badgeClass = 'badge-warning';
+                results.sort((a,b) => {
+                    const tA = tests.find(t=>t.id===a.testId);
+                    const tB = tests.find(t=>t.id===b.testId);
+                    const dA = tA?.date ? new Date(tA.date).getTime() : 0;
+                    const dB = tB?.date ? new Date(tB.date).getTime() : 0;
+                    return dB - dA;
+                });
 
-                                    return `
-                                    <tr>
-                                        <td>${formatDate(test.date)}</td>
-                                        <td><strong>${test.name}</strong></td>
-                                        <td>${subject ? subject.name : '-'}</td>
-                                        <td>${r.obtainedMarks} / ${r.maxMarks}</td>
-                                        <td><span class="badge ${badgeClass}">${pct}%</span></td>
-                                    </tr>
-                                    `;
-                                }).join('')}
-                            </tbody>
-                        </table>
+                const html = `
+                    <div style="display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4);">
+                        ${results.map(r => {
+                            const test = tests.find(t => t.id === r.testId);
+                            if(!test) return '';
+                            const subject = subjects.find(s => s.id === test.subjectId);
+                            const pct = ((r.obtainedMarks / r.maxMarks) * 100).toFixed(1);
+                            
+                            let badgeClass = 'badge-success';
+                            let borderClass = 'var(--success-color)';
+                            if (pct < 40) { badgeClass = 'badge-danger'; borderClass = 'var(--danger-color)'; }
+                            else if (pct < 60) { badgeClass = 'badge-warning'; borderClass = 'var(--warning-color)'; }
+
+                            return `
+                            <div style="padding: var(--space-4); border: 1px solid var(--border-color); border-radius: var(--radius-md); border-left: 4px solid ${borderClass}; display: flex; justify-content: space-between; align-items: center; background: var(--surface-color); box-shadow: var(--shadow-sm); flex-wrap: wrap; gap: 10px;">
+                                <div>
+                                    <h4 style="margin: 0 0 8px 0; font-size: 16px;">${test.name}</h4>
+                                    <p style="margin: 0; font-size: 13px; color: var(--text-secondary);"><i class="fas fa-book"></i> ${subject ? subject.name : '-'} &nbsp;|&nbsp; <i class="fas fa-calendar"></i> ${formatDate(test.date)}</p>
+                                </div>
+                                <div style="text-align: right; display: flex; flex-direction: column; align-items: flex-end; min-width: 100px;">
+                                    <div style="font-weight: 700; font-size: 18px; margin-bottom: 4px;">${r.obtainedMarks} <span style="font-size: 14px; color: var(--text-secondary); font-weight: normal;">/ ${r.maxMarks}</span></div>
+                                    <span class="badge ${badgeClass}" style="font-size: 12px; padding: 4px 8px;">${pct}%</span>
+                                </div>
+                            </div>
+                            `;
+                        }).join('')}
                     </div>
                 `;
                 area.innerHTML = html;
 
             } catch (err) {
                 console.error(err);
-                area.innerHTML = emptyState('Error loading results');
+                area.innerHTML = emptyState('Unable to load results', 'fa-exclamation-triangle');
             }
         }
     }

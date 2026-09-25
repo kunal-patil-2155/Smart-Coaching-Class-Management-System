@@ -9,7 +9,6 @@ const Announcements = {
     async render() {
         const isAdmin = window.currentUserRole === 'admin';
         return `
-
             <div class="dashboard-header" style="margin-bottom: var(--space-6);">
                 <h2 style="font-size: 28px; margin-bottom: var(--space-2);">Announcements</h2>
                 <p style="color: var(--text-secondary);">Broadcast important information to batches.</p>
@@ -38,15 +37,15 @@ const Announcements = {
 
         const loadData = async () => {
             try {
+                container.innerHTML = '<div class="loader-container"><div class="spinner"></div></div>';
                 let anns = await announcementService.getAll();
                 
-                // filter for student
                 if (!isAdmin) {
                     anns = anns.filter(a => a.batchId === 'all' || a.batchId === studentBatchId);
                 }
 
                 if (anns.length === 0) {
-                    container.innerHTML = emptyState('No announcements found', 'fa-bell-slash');
+                    container.innerHTML = emptyState('No announcements yet', 'fa-bell-slash');
                     return;
                 }
 
@@ -54,14 +53,34 @@ const Announcements = {
 
                 container.innerHTML = anns.map(a => {
                     const batchName = a.batchId === 'all' ? 'All Batches' : (batches.find(b => b.id === a.batchId)?.name || '-');
-                    const badgeClass = a.priority === 'High' ? 'badge-danger' : 'badge-info';
+                    
+                    const p = String(a.priority).toLowerCase();
+                    let badgeClass = 'badge-primary'; // fallback to standard theme color
+                    let displayPriority = a.priority || 'Normal';
+                    let icon = 'fa-info-circle';
+                    let borderClass = 'var(--primary-color)';
+
+                    if (p === 'urgent') {
+                        badgeClass = 'badge-danger';
+                        icon = 'fa-exclamation-triangle';
+                        borderClass = 'var(--danger-color)';
+                    } else if (p === 'important' || p === 'high') {
+                        badgeClass = 'badge-warning';
+                        displayPriority = p === 'high' ? 'Important' : a.priority; // Legacy 'high' to 'Important'
+                        icon = 'fa-exclamation-circle';
+                        borderClass = 'var(--warning-color)';
+                    } else {
+                        // normal
+                        badgeClass = 'badge-info';
+                        borderClass = 'var(--info-color)';
+                    }
                     
                     return `
-                        <div class="card" style="margin-bottom: 0;">
-                            <div class="card-header" style="margin-bottom: 5px;">
-                                <h4 style="margin: 0; display: flex; align-items: center; gap: 10px;">
+                        <div class="card" style="margin-bottom: 0; border-left: 4px solid ${borderClass};">
+                            <div class="card-header" style="margin-bottom: 5px; padding: 0; display: flex; justify-content: space-between; align-items: flex-start;">
+                                <h4 style="margin: 0; display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600;">
                                     ${a.title} 
-                                    <span class="badge ${badgeClass}">${a.priority}</span>
+                                    <span class="badge ${badgeClass}" style="font-size: 11px;"><i class="fas ${icon}"></i> ${displayPriority}</span>
                                 </h4>
                                 ${isAdmin ? `<button class="btn-icon text-danger btn-del" data-id="${a.id}"><i class="fas fa-trash"></i></button>` : ''}
                             </div>
@@ -69,7 +88,7 @@ const Announcements = {
                                 <i class="fas fa-clock"></i> ${formatDate(a.createdAt?.toDate())} &nbsp;|&nbsp; 
                                 <i class="fas fa-users"></i> ${batchName}
                             </p>
-                            <p style="margin: 0;">${a.message}</p>
+                            <p style="margin: 0; line-height: 1.5;">${a.message}</p>
                         </div>
                     `;
                 }).join('');
@@ -86,7 +105,7 @@ const Announcements = {
                 }
             } catch (err) {
                 console.error(err);
-                container.innerHTML = `Error loading announcements`;
+                container.innerHTML = emptyState('Unable to load announcements', 'fa-exclamation-triangle');
             }
         };
 
@@ -119,7 +138,8 @@ const Announcements = {
                                 <label>Priority</label>
                                 <select id="a-priority" class="form-control">
                                     <option value="Normal">Normal</option>
-                                    <option value="High">High</option>
+                                    <option value="Important">Important</option>
+                                    <option value="Urgent">Urgent</option>
                                 </select>
                             </div>
                         </div>

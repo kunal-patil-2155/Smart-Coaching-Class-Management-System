@@ -3,100 +3,119 @@ import { settingsService } from '../services/settingsService.js';
 import { db } from '../firebase.js';
 import { doc, setDoc } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 import { changeAdminEmail, changeUserPassword } from '../auth.js';
+import { emptyState } from '../utils.js';
 
 const Settings = {
     async render() {
         const isAdmin = window.currentUserRole === 'admin';
         return `
-
             <div class="dashboard-header" style="margin-bottom: var(--space-6);">
                 <h2 style="font-size: 28px; margin-bottom: var(--space-2);">Settings</h2>
-                <p style="color: var(--text-secondary);">Configure system preferences and institute profile.</p>
+                <p style="color: var(--text-secondary);">Configure system preferences and account security.</p>
             </div>
-            <div class="card">
-                <div class="card-header">
-                    <h3 class="card-title">Settings</h3>
-                </div>
-                <div class="form-row">
-                    ${isAdmin ? `
-                    <div class="card" style="flex: 1;">
-                        <div class="card-header"><h4>Institute Profile</h4></div>
+            
+            <div style="display: flex; gap: var(--space-6); flex-wrap: wrap; margin-bottom: var(--space-6);">
+                ${isAdmin ? `
+                <div class="card" style="flex: 1; min-width: 300px; box-shadow: var(--shadow-sm); margin: 0;">
+                    <div class="card-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: var(--space-3);">
+                        <h4 style="margin: 0;"><i class="fas fa-building text-primary"></i> Institute Profile</h4>
+                    </div>
+                    <div style="padding: var(--space-4);">
                         <div class="form-group">
                             <label>Institute Name</label>
                             <input type="text" id="inst-name" class="form-control" placeholder="Institute Name">
                         </div>
                         <div class="form-group">
-                            <label>Email</label>
+                            <label>Email Address</label>
                             <input type="email" id="inst-email" class="form-control" placeholder="contact@example.com">
                         </div>
                         <div class="form-group">
-                            <label>Phone</label>
+                            <label>Phone Number</label>
                             <input type="text" id="inst-phone" class="form-control" placeholder="Phone Number">
                         </div>
                         <div class="form-group">
                             <label>Address</label>
-                            <textarea id="inst-address" class="form-control" rows="2"></textarea>
+                            <textarea id="inst-address" class="form-control" rows="3" placeholder="Full address"></textarea>
                         </div>
-                        <button class="btn btn-primary" id="btn-save-inst">Save Settings</button>
+                        <button class="btn btn-primary" id="btn-save-inst" style="width: 100%;">
+                            <i class="fas fa-save"></i> Save Institute Profile
+                        </button>
                     </div>
-                    ` : ''}
+                </div>
+                ` : ''}
 
-                    <div class="card" style="flex: 1;">
-                        <div class="card-header"><h4>My Profile</h4></div>
+                <div class="card" style="flex: 1; min-width: 300px; box-shadow: var(--shadow-sm); margin: 0;">
+                    <div class="card-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: var(--space-3);">
+                        <h4 style="margin: 0;"><i class="fas fa-user-circle text-primary"></i> My Profile</h4>
+                    </div>
+                    <div style="padding: var(--space-4); display: flex; flex-direction: column; height: calc(100% - 60px);">
                         <div class="form-group">
                             <label>Name</label>
                             <input type="text" id="profile-name" class="form-control" value="${window.currentUserProfile?.name || ''}" ${isAdmin ? '' : 'disabled'}>
                         </div>
                         <div class="form-group">
-                            <label>Email</label>
+                            <label>Email Account</label>
                             <input type="email" id="profile-current-email" class="form-control" value="${window.currentUser?.email || ''}" disabled>
                         </div>
                         <div class="form-group">
                             <label>Role</label>
-                            <input type="text" class="form-control" value="${window.currentUserRole || ''}" disabled>
+                            <input type="text" class="form-control" value="${(window.currentUserRole || '').toUpperCase()}" disabled style="background: var(--surface-hover); font-weight: bold;">
                         </div>
-                        ${isAdmin ? `<button class="btn btn-primary" id="btn-save-profile">Save Profile</button>` : ''}
+                        ${isAdmin ? `
+                        <button class="btn btn-primary" id="btn-save-profile" style="width: 100%; margin-top: auto;">
+                            <i class="fas fa-save"></i> Save Personal Profile
+                        </button>
+                        ` : `<div style="margin-top: auto; font-size: 13px; color: var(--text-secondary);"><i class="fas fa-info-circle"></i> Students cannot edit their names here. Please contact admin.</div>`}
                     </div>
                 </div>
+            </div>
 
-                <div class="card-header" style="margin-top: var(--space-6);">
-                    <h3 class="card-title">Account Security</h3>
-                </div>
-                <div class="form-row">
-                    ${isAdmin ? `
-                    <div class="card" style="flex: 1;">
-                        <div class="card-header"><h4>Change Login Email</h4></div>
+            <div style="display: flex; gap: var(--space-6); flex-wrap: wrap;">
+                ${isAdmin ? `
+                <div class="card" style="flex: 1; min-width: 300px; box-shadow: var(--shadow-sm); border-left: 4px solid var(--warning-color); margin: 0;">
+                    <div class="card-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: var(--space-3);">
+                        <h4 style="margin: 0;"><i class="fas fa-envelope text-warning"></i> Change Login Email</h4>
+                    </div>
+                    <div style="padding: var(--space-4);">
                         <div class="form-group">
                             <label>Current Password</label>
-                            <input type="password" id="email-current-pwd" class="form-control" placeholder="Current Password">
+                            <input type="password" id="email-current-pwd" class="form-control" placeholder="Required for verification">
                         </div>
                         <div class="form-group">
-                            <label>New Email</label>
+                            <label>New Email Address</label>
                             <input type="email" id="email-new" class="form-control" placeholder="New Email">
                         </div>
                         <div class="form-group">
                             <label>Confirm New Email</label>
                             <input type="email" id="email-confirm" class="form-control" placeholder="Confirm New Email">
                         </div>
-                        <button class="btn btn-primary" id="btn-change-email">Change Email</button>
+                        <button class="btn btn-outline" id="btn-change-email" style="width: 100%; border-color: var(--warning-color); color: var(--warning-color);">
+                            Update Login Email
+                        </button>
                     </div>
-                    ` : ''}
+                </div>
+                ` : ''}
 
-                    <div class="card" style="flex: 1;">
-                        <div class="card-header"><h4>Change Password</h4></div>
+                <div class="card" style="flex: 1; min-width: 300px; box-shadow: var(--shadow-sm); margin: 0;">
+                    <div class="card-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: var(--space-3);">
+                        <h4 style="margin: 0;"><i class="fas fa-key text-primary"></i> Change Password</h4>
+                    </div>
+                    <div style="padding: var(--space-4);">
                         <div class="form-group">
                             <label>Current Password</label>
                             <input type="password" id="pwd-current" class="form-control" placeholder="Current Password">
                         </div>
                         <div class="form-group">
                             <label>New Password</label>
-                            <input type="password" id="pwd-new" class="form-control" placeholder="New Password (min 6 chars)">
+                            <input type="password" id="pwd-new" class="form-control" placeholder="Minimum 6 characters">
                         </div>
                         <div class="form-group">
                             <label>Confirm New Password</label>
-                            <input type="password" id="pwd-confirm" class="form-control" placeholder="Confirm New Password">
+                            <input type="password" id="pwd-confirm" class="form-control" placeholder="Re-enter New Password">
                         </div>
-                        <button class="btn btn-primary" id="btn-change-pwd">Change Password</button>
+                        <button class="btn btn-primary" id="btn-change-pwd" style="width: 100%;">
+                            Update Password
+                        </button>
                     </div>
                 </div>
             </div>
@@ -107,6 +126,10 @@ const Settings = {
         const isAdmin = window.currentUserRole === 'admin';
         if (isAdmin) {
             try {
+                const btnSaveInst = document.getElementById('btn-save-inst');
+                const origText = btnSaveInst.innerHTML;
+                btnSaveInst.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Loading...';
+                
                 const settings = await settingsService.getInstituteSettings();
                 if (settings) {
                     document.getElementById('inst-name').value = settings.name || '';
@@ -114,38 +137,46 @@ const Settings = {
                     document.getElementById('inst-phone').value = settings.phone || '';
                     document.getElementById('inst-address').value = settings.address || '';
                 }
+                btnSaveInst.innerHTML = origText;
 
                 document.getElementById('btn-save-inst').addEventListener('click', async () => {
                     const btn = document.getElementById('btn-save-inst');
+                    const oText = btn.innerHTML;
                     btn.disabled = true;
-                    btn.textContent = 'Saving...';
+                    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
                     
-                    const name = document.getElementById('inst-name').value;
-                    const email = document.getElementById('inst-email').value;
-                    const phone = document.getElementById('inst-phone').value;
-                    const address = document.getElementById('inst-address').value;
+                    const name = document.getElementById('inst-name').value.trim();
+                    const email = document.getElementById('inst-email').value.trim();
+                    const phone = document.getElementById('inst-phone').value.trim();
+                    const address = document.getElementById('inst-address').value.trim();
                     
                     if (!name || !email) {
-                        showToast('Name and email are required', 'error');
+                        showToast('Institute Name and Email are required', 'error');
                         btn.disabled = false;
-                        btn.textContent = 'Save Settings';
+                        btn.innerHTML = oText;
                         return;
                     }
 
                     try {
                         await settingsService.saveInstituteSettings({ name, email, phone, address });
-                        showToast('Institute settings saved', 'success');
+                        showToast('Institute settings saved successfully', 'success');
+                        
+                        // Update UI header branding
+                        const brandingEl = document.getElementById('branding-title');
+                        if(brandingEl) brandingEl.textContent = name;
+                        document.title = `${document.title.split('-')[0]} - ${name}`;
                     } catch (e) {
                         console.error(e);
-                        showToast('Failed to save settings', 'error');
+                        showToast('Failed to save institute settings', 'error');
                     } finally {
                         btn.disabled = false;
-                        btn.textContent = 'Save Settings';
+                        btn.innerHTML = oText;
                     }
                 });
 
                 document.getElementById('btn-save-profile').addEventListener('click', async () => {
                     const btn = document.getElementById('btn-save-profile');
+                    const oText = btn.innerHTML;
                     const newName = document.getElementById('profile-name').value.trim();
                     if (!newName) {
                         showToast('Name is required', 'error');
@@ -153,22 +184,28 @@ const Settings = {
                     }
                     
                     btn.disabled = true;
-                    btn.textContent = 'Saving...';
+                    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
                     try {
                         await setDoc(doc(db, 'users', window.currentUser.uid), { name: newName }, { merge: true });
                         window.currentUserProfile.name = newName;
-                        showToast('Profile updated', 'success');
+                        
+                        // Update UI header name
+                        const userNameEl = document.getElementById('user-name');
+                        if(userNameEl) userNameEl.textContent = newName;
+                        
+                        showToast('Profile updated successfully', 'success');
                     } catch(e) {
                         console.error(e);
                         showToast('Failed to update profile', 'error');
                     } finally {
                         btn.disabled = false;
-                        btn.textContent = 'Save Profile';
+                        btn.innerHTML = oText;
                     }
                 });
 
                 document.getElementById('btn-change-email').addEventListener('click', async () => {
                     const btn = document.getElementById('btn-change-email');
+                    const oText = btn.innerHTML;
                     const currentPwd = document.getElementById('email-current-pwd').value;
                     const newEmail = document.getElementById('email-new').value.trim();
                     const confirmEmail = document.getElementById('email-confirm').value.trim();
@@ -187,12 +224,11 @@ const Settings = {
                     }
 
                     btn.disabled = true;
-                    btn.textContent = 'Updating...';
+                    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Updating...';
                     try {
                         await changeAdminEmail(currentPwd, newEmail);
-                        showToast('Verification email sent. Please open the new email address and click the verification link to complete the email change.', 'success');
+                        showToast('Verification email sent. Please verify the new email address.', 'success');
                         
-                        // Clear fields
                         document.getElementById('email-current-pwd').value = '';
                         document.getElementById('email-new').value = '';
                         document.getElementById('email-confirm').value = '';
@@ -200,7 +236,7 @@ const Settings = {
                         showToast(e.message, 'error');
                     } finally {
                         btn.disabled = false;
-                        btn.textContent = 'Change Email';
+                        btn.innerHTML = oText;
                     }
                 });
             } catch(e) {
@@ -210,43 +246,43 @@ const Settings = {
 
         document.getElementById('btn-change-pwd').addEventListener('click', async () => {
             const btn = document.getElementById('btn-change-pwd');
-                    const currentPwd = document.getElementById('pwd-current').value;
-                    const newPwd = document.getElementById('pwd-new').value;
-                    const confirmPwd = document.getElementById('pwd-confirm').value;
+            const oText = btn.innerHTML;
+            const currentPwd = document.getElementById('pwd-current').value;
+            const newPwd = document.getElementById('pwd-new').value;
+            const confirmPwd = document.getElementById('pwd-confirm').value;
 
-                    if (!currentPwd || !newPwd || !confirmPwd) {
-                        showToast('All fields are required', 'error');
-                        return;
-                    }
-                    if (newPwd !== confirmPwd) {
-                        showToast('New passwords do not match', 'error');
-                        return;
-                    }
-                    if (newPwd.length < 6) {
-                        showToast('New password must be at least 6 characters long', 'error');
-                        return;
-                    }
-                    if (currentPwd === newPwd) {
-                        showToast('New password must be different from current password', 'error');
-                        return;
-                    }
+            if (!currentPwd || !newPwd || !confirmPwd) {
+                showToast('All fields are required', 'error');
+                return;
+            }
+            if (newPwd !== confirmPwd) {
+                showToast('New passwords do not match', 'error');
+                return;
+            }
+            if (newPwd.length < 6) {
+                showToast('New password must be at least 6 characters long', 'error');
+                return;
+            }
+            if (currentPwd === newPwd) {
+                showToast('New password must be different from current password', 'error');
+                return;
+            }
 
-                    btn.disabled = true;
-                    btn.textContent = 'Updating...';
-                    try {
-                        await changeUserPassword(currentPwd, newPwd);
-                        showToast('Password successfully updated', 'success');
-                        
-                        // Clear fields
-                        document.getElementById('pwd-current').value = '';
-                        document.getElementById('pwd-new').value = '';
-                        document.getElementById('pwd-confirm').value = '';
-                    } catch (e) {
-                        showToast(e.message, 'error');
-                    } finally {
-                        btn.disabled = false;
-                        btn.textContent = 'Change Password';
-                    }
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Updating...';
+            try {
+                await changeUserPassword(currentPwd, newPwd);
+                showToast('Password successfully updated', 'success');
+                
+                document.getElementById('pwd-current').value = '';
+                document.getElementById('pwd-new').value = '';
+                document.getElementById('pwd-confirm').value = '';
+            } catch (e) {
+                showToast(e.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = oText;
+            }
         });
     }
 };

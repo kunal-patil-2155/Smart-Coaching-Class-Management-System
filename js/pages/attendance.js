@@ -8,17 +8,21 @@ import { emptyState, formatDate } from '../utils.js';
 const Attendance = {
     async render() {
         const isAdmin = window.currentUserRole === 'admin';
+        const title = isAdmin ? 'Manage Attendance' : 'My Attendance';
+        const desc = isAdmin ? 'Track and manage student daily attendance.' : 'View your daily attendance records.';
+        const headerHTML = `
+            <div class="dashboard-header" style="margin-bottom: var(--space-6);">
+                <h2 style="font-size: 28px; margin-bottom: var(--space-2);">${isAdmin ? 'Attendance' : 'My Attendance'}</h2>
+                <p style="color: var(--text-secondary);">${desc}</p>
+            </div>
+        `;
 
         if (!isAdmin) {
             return `
-
-            <div class="dashboard-header" style="margin-bottom: var(--space-6);">
-                <h2 style="font-size: 28px; margin-bottom: var(--space-2);">Attendance</h2>
-                <p style="color: var(--text-secondary);">Track and manage student daily attendance.</p>
-            </div>
+            ${headerHTML}
             <div class="card">
                     <div class="card-header">
-                        <h3 class="card-title">My Attendance</h3>
+                        <h3 class="card-title">Attendance Overview</h3>
                     </div>
                     <div class="stats-grid">
                         <div class="stat-card">
@@ -42,6 +46,7 @@ const Attendance = {
         }
 
         return `
+            ${headerHTML}
             <div class="card">
                 <div class="card-header">
                     <h3 class="card-title">Mark Attendance</h3>

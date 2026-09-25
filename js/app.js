@@ -12,7 +12,7 @@ const routes = {
     'timetable': { title: 'Timetable', module: 'timetable' },
     'attendance': { title: 'Attendance', module: 'attendance', role: ['admin', 'student'] },
     'fees': { title: 'Fees & Payments', module: 'fees', role: ['admin', 'student'] },
-    'tests': { title: 'Tests', module: 'tests', role: ['admin'] },
+    'tests': { title: 'Tests', module: 'tests', role: ['admin', 'student'] },
     'results': { title: 'Results', module: 'results' },
     'materials': { title: 'Study Materials', module: 'materials' },
     'announcements': { title: 'Announcements', module: 'announcements' },
@@ -147,6 +147,7 @@ function renderSidebarNav(role) {
             { hash: '#attendance', icon: 'fa-clipboard-check', text: 'My Attendance' },
             { hash: '#fees', icon: 'fa-rupee-sign', text: 'My Fees' },
             { hash: '#timetable', icon: 'fa-calendar-alt', text: 'My Timetable' },
+            { hash: '#tests', icon: 'fa-file-alt', text: 'My Tests' },
             { hash: '#results', icon: 'fa-chart-bar', text: 'My Results' }
         ]);
         

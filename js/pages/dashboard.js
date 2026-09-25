@@ -1,7 +1,8 @@
 import { studentService } from '../services/studentService.js';
 import { batchService } from '../services/batchService.js';
+import { subjectService } from '../services/academicService.js';
 import { attendanceService } from '../services/attendanceService.js';
-import { emptyState, timestampValue } from '../utils.js';
+import { emptyState, timestampValue, formatDate } from '../utils.js';
 
 const Dashboard = {
     async render() {
@@ -60,6 +61,52 @@ const Dashboard = {
                         <div class="stat-info">
                             <h3>Pending Fee</h3>
                             <p id="dash-fee-remaining"><i class="fas fa-circle-notch fa-spin" style="font-size: 16px;"></i></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-row" style="gap: var(--space-6); margin-top: var(--space-6); align-items: stretch;">
+                    <div style="flex: 1; display: flex; flex-direction: column; gap: var(--space-6); min-width: 0;">
+                        <div class="card" style="height: 100%;">
+                            <div class="card-header">
+                                <h3 class="card-title">Today's Timetable</h3>
+                                <a href="#timetable" class="btn-icon text-primary" title="View Full Timetable"><i class="fas fa-arrow-right"></i></a>
+                            </div>
+                            <div id="dash-timetable">
+                                <div class="loader-container" style="min-height: 100px;"><div class="spinner"></div></div>
+                            </div>
+                        </div>
+                        
+                        <div class="card" style="height: 100%;">
+                            <div class="card-header">
+                                <h3 class="card-title">Recent Announcements</h3>
+                                <a href="#announcements" class="btn-icon text-primary" title="View All Announcements"><i class="fas fa-arrow-right"></i></a>
+                            </div>
+                            <div id="dash-ann-student">
+                                <div class="loader-container" style="min-height: 100px;"><div class="spinner"></div></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="flex: 1; display: flex; flex-direction: column; gap: var(--space-6); min-width: 0;">
+                        <div class="card" style="height: 100%;">
+                            <div class="card-header">
+                                <h3 class="card-title">Recent Results</h3>
+                                <a href="#results" class="btn-icon text-primary" title="View All Results"><i class="fas fa-arrow-right"></i></a>
+                            </div>
+                            <div id="dash-results">
+                                <div class="loader-container" style="min-height: 100px;"><div class="spinner"></div></div>
+                            </div>
+                        </div>
+
+                        <div class="card" style="height: 100%;">
+                            <div class="card-header">
+                                <h3 class="card-title">Study Materials</h3>
+                                <a href="#materials" class="btn-icon text-primary" title="View All Materials"><i class="fas fa-arrow-right"></i></a>
+                            </div>
+                            <div id="dash-materials">
+                                <div class="loader-container" style="min-height: 100px;"><div class="spinner"></div></div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -123,7 +170,7 @@ const Dashboard = {
                 } else {
                     const topAnns = anns.slice(0, 4); // Get latest 4
                     document.getElementById('recent-announcements').innerHTML = topAnns.map(a => {
-                        const isHigh = String(a.priority).toLowerCase() === 'high';
+                        const isHigh = String(a.priority).toLowerCase() === 'high' || String(a.priority).toLowerCase() === 'urgent';
                         const badgeColor = isHigh ? 'var(--danger-color)' : 'var(--primary-color)';
                         const badgeBg = isHigh ? 'var(--danger-bg)' : 'var(--primary-light)';
                         return `
@@ -145,10 +192,12 @@ const Dashboard = {
             }
         } else {
             // Initialize Student Dashboard
-            try {
-                const studentId = window.currentUserProfile?.studentDocId;
-                if (!studentId) return;
+            const studentId = window.currentUserProfile?.studentDocId;
+            const batchId = window.currentUserProfile?.batchId;
+            if (!studentId) return;
 
+            // 1. Basic Stats
+            try {
                 const { feeService, paymentService } = await import('../services/extraServices.js');
                 
                 const [fees, payments, attendance] = await Promise.all([
@@ -174,9 +223,186 @@ const Dashboard = {
                         attEl.textContent = percent + '%';
                     }
                 }
-
             } catch (e) {
-                console.error("Student Dashboard init error", e);
+                console.error("Student stats error", e);
+                const feeEl = document.getElementById('dash-fee-remaining');
+                if (feeEl) feeEl.textContent = 'Error';
+                const attEl = document.getElementById('dash-att');
+                if (attEl) attEl.textContent = 'Error';
+            }
+
+            // 2. Announcements
+            try {
+                const { announcementService } = await import('../services/extraServices.js');
+                const anns = await announcementService.getAll();
+                const filteredAnns = anns.filter(a => a.batchId === 'all' || a.batchId === batchId);
+                filteredAnns.sort((a, b) => timestampValue(b.createdAt) - timestampValue(a.createdAt));
+                
+                const container = document.getElementById('dash-ann-student');
+                if (container) {
+                    if (filteredAnns.length === 0) {
+                        container.innerHTML = emptyState('No announcements yet', 'fa-bell-slash');
+                    } else {
+                        const topAnns = filteredAnns.slice(0, 3);
+                        container.innerHTML = topAnns.map(a => {
+                            const p = String(a.priority).toLowerCase();
+                            let badgeColor = 'var(--primary-color)';
+                            let badgeBg = 'var(--primary-light)';
+                            let icon = 'fa-info-circle';
+                            
+                            if (p === 'urgent') {
+                                badgeColor = 'var(--danger-color)';
+                                badgeBg = 'var(--danger-bg)';
+                                icon = 'fa-exclamation-triangle';
+                            } else if (p === 'important' || p === 'high') {
+                                badgeColor = 'var(--warning-color)';
+                                badgeBg = 'var(--warning-bg)';
+                                icon = 'fa-exclamation-circle';
+                            }
+
+                            return `
+                            <div style="padding: var(--space-4) 0; border-bottom: 1px solid var(--border-color); display: flex; gap: var(--space-4); align-items: flex-start;">
+                                <div style="width: 40px; height: 40px; border-radius: var(--radius-md); background: ${badgeBg}; color: ${badgeColor}; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0;">
+                                    <i class="fas ${icon}"></i>
+                                </div>
+                                <div>
+                                    <h4 style="margin: 0 0 4px 0; font-size: 15px; color: var(--text-primary); font-weight: 600;">${a.title}</h4>
+                                    <p style="margin: 0; font-size: 13px; color: var(--text-secondary); line-height: 1.4;">${a.message}</p>
+                                </div>
+                            </div>
+                        `}).join('');
+                    }
+                }
+            } catch (e) {
+                console.error("Dashboard announcements error", e);
+                const el = document.getElementById('dash-ann-student');
+                if (el) el.innerHTML = emptyState('Unable to load announcements');
+            }
+
+            // 3. Timetable
+            try {
+                const { timetableService } = await import('../services/extraServices.js');
+                const [schedules, subjects] = await Promise.all([
+                    timetableService.getByBatch(batchId),
+                    subjectService.getAll()
+                ]);
+
+                const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+                const todayStr = days[new Date().getDay()];
+                const todaysClasses = schedules.filter(s => s.day === todayStr);
+                todaysClasses.sort((a, b) => a.startTime.localeCompare(b.startTime));
+
+                const container = document.getElementById('dash-timetable');
+                if (container) {
+                    if (todaysClasses.length === 0) {
+                        container.innerHTML = emptyState('No classes scheduled for today', 'fa-calendar-day');
+                    } else {
+                        container.innerHTML = todaysClasses.map(c => {
+                            const subj = subjects.find(s => s.id === c.subjectId);
+                            return `
+                            <div style="padding: var(--space-3); margin-bottom: var(--space-3); background: var(--surface-hover); border-radius: var(--radius-md); border-left: 4px solid var(--primary-color);">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                                    <strong>${subj ? subj.name : 'Unknown Subject'}</strong>
+                                    <span style="font-size: 12px; font-weight: 500; background: var(--bg-color); padding: 2px 8px; border-radius: 12px;">${c.startTime} - ${c.endTime}</span>
+                                </div>
+                                <div style="font-size: 13px; color: var(--text-secondary);">
+                                    <i class="fas fa-map-marker-alt"></i> ${c.room || 'TBA'}
+                                </div>
+                            </div>
+                        `}).join('');
+                    }
+                }
+            } catch (e) {
+                console.error("Dashboard timetable error", e);
+                const el = document.getElementById('dash-timetable');
+                if (el) el.innerHTML = emptyState('Unable to load timetable');
+            }
+
+            // 4. Results
+            try {
+                const { resultService, testService } = await import('../services/extraServices.js');
+                const [results, tests, subjects] = await Promise.all([
+                    resultService.getByStudent(studentId),
+                    testService.getByBatch(batchId),
+                    subjectService.getAll()
+                ]);
+
+                results.sort((a, b) => {
+                    const tA = tests.find(t => t.id === a.testId);
+                    const tB = tests.find(t => t.id === b.testId);
+                    return timestampValue(tB?.date) - timestampValue(tA?.date);
+                });
+
+                const container = document.getElementById('dash-results');
+                if (container) {
+                    if (results.length === 0) {
+                        container.innerHTML = emptyState('No results available yet', 'fa-award');
+                    } else {
+                        const topResults = results.slice(0, 3);
+                        container.innerHTML = topResults.map(r => {
+                            const test = tests.find(t => t.id === r.testId);
+                            if (!test) return '';
+                            const subj = subjects.find(s => s.id === test.subjectId);
+                            const pct = ((r.obtainedMarks / r.maxMarks) * 100).toFixed(1);
+                            
+                            let badgeClass = 'badge-success';
+                            if (pct < 40) badgeClass = 'badge-danger';
+                            else if (pct < 60) badgeClass = 'badge-warning';
+
+                            return `
+                            <div style="padding: var(--space-3); margin-bottom: var(--space-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <h4 style="margin: 0 0 4px 0; font-size: 14px;">${test.name}</h4>
+                                    <p style="margin: 0; font-size: 12px; color: var(--text-secondary);">${subj ? subj.name : '-'} | ${formatDate(test.date)}</p>
+                                </div>
+                                <div style="text-align: right;">
+                                    <div style="font-weight: 600; font-size: 15px;">${r.obtainedMarks} / ${r.maxMarks}</div>
+                                    <span class="badge ${badgeClass}" style="margin-top: 4px;">${pct}%</span>
+                                </div>
+                            </div>
+                        `}).join('');
+                    }
+                }
+            } catch (e) {
+                console.error("Dashboard results error", e);
+                const el = document.getElementById('dash-results');
+                if (el) el.innerHTML = emptyState('Unable to load results');
+            }
+
+            // 5. Materials
+            try {
+                const { materialService } = await import('../services/extraServices.js');
+                const [materials, subjects] = await Promise.all([
+                    materialService.getByBatch(batchId),
+                    subjectService.getAll()
+                ]);
+
+                materials.sort((a, b) => timestampValue(b.createdAt) - timestampValue(a.createdAt));
+
+                const container = document.getElementById('dash-materials');
+                if (container) {
+                    if (materials.length === 0) {
+                        container.innerHTML = emptyState('No study materials available yet', 'fa-book');
+                    } else {
+                        const topMat = materials.slice(0, 3);
+                        container.innerHTML = topMat.map(m => {
+                            const subj = subjects.find(s => s.id === m.subjectId);
+                            return `
+                            <div style="padding: var(--space-3); margin-bottom: var(--space-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); display: flex; align-items: center; gap: var(--space-4);">
+                                <div style="font-size: 24px; color: var(--danger-color);"><i class="fas fa-file-pdf"></i></div>
+                                <div style="flex: 1;">
+                                    <h4 style="margin: 0 0 4px 0; font-size: 14px;">${m.title}</h4>
+                                    <p style="margin: 0; font-size: 12px; color: var(--text-secondary);">${subj ? subj.name : '-'} ${m.chapter ? '| ' + m.chapter : ''}</p>
+                                </div>
+                                <a href="${m.url || '#'}" target="${m.url ? '_blank' : '_self'}" class="btn-icon text-primary" ${!m.url ? 'title="File unavailable — storage upload is pending V1.3."' : ''}><i class="fas fa-external-link-alt"></i></a>
+                            </div>
+                        `}).join('');
+                    }
+                }
+            } catch (e) {
+                console.error("Dashboard materials error", e);
+                const el = document.getElementById('dash-materials');
+                if (el) el.innerHTML = emptyState('Unable to load materials');
             }
         }
     }

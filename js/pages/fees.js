@@ -10,14 +10,13 @@ const Fees = {
     async render() {
         const isAdmin = window.currentUserRole === 'admin';
         return `
-
             <div class="dashboard-header" style="margin-bottom: var(--space-6);">
-                <h2 style="font-size: 28px; margin-bottom: var(--space-2);">Fees & Payments</h2>
-                <p style="color: var(--text-secondary);">Manage fee structures and track student payments.</p>
+                <h2 style="font-size: 28px; margin-bottom: var(--space-2);">${isAdmin ? 'Fees & Payments' : 'My Fees'}</h2>
+                <p style="color: var(--text-secondary);">${isAdmin ? 'Manage fee structures and track student payments.' : 'View your fee details and payment history.'}</p>
             </div>
             <div class="card">
                 <div class="card-header">
-                    <h3 class="card-title">Fee Management</h3>
+                    <h3 class="card-title">${isAdmin ? 'Fee Management' : 'Fee Details'}</h3>
                 </div>
                 ${isAdmin ? `
                 <div class="filters-bar" style="flex-wrap: wrap; gap: 10px;">

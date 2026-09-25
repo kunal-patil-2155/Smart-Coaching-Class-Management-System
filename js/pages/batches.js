@@ -2,6 +2,7 @@ import { batchService } from '../services/batchService.js';
 import { courseService, yearService, semesterService } from '../services/academicService.js';
 import { showModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
+import { emptyState } from '../utils.js';
 
 const Batches = {
     async render() {
@@ -49,7 +50,7 @@ const Batches = {
                 allBatches = await batchService.getAll();
                 
                 if (allBatches.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="5" class="text-center">No batches found</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="5">${emptyState('No batches found', 'fa-users')}</td></tr>`;
                     return;
                 }
 
