@@ -1,6 +1,7 @@
 // app.js
 import { checkAuth, logout, currentUser, currentUserRole, currentUserProfile } from './auth.js';
 import { Router } from './router.js';
+import { settingsService } from './services/settingsService.js';
 
 // Define Routes
 const routes = {
@@ -17,7 +18,7 @@ const routes = {
     'announcements': { title: 'Announcements', module: 'announcements' },
     'reports': { title: 'Reports', module: 'reports', role: ['admin'] },
     'settings': { title: 'Settings', module: 'settings' },
-    'studentProfile': { title: 'Student Profile', module: 'studentProfile', role: ['admin'] }
+    'studentProfile': { title: 'Student Profile', module: 'studentProfile', role: ['admin', 'student'] }
 };
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -64,11 +65,23 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-function initApp(user, role, profile) {
+async function initApp(user, role, profile) {
     // Update User Info UI
     document.getElementById('user-name').textContent = profile?.name || user.email.split('@')[0];
     document.getElementById('user-role').textContent = role;
     document.getElementById('user-avatar').textContent = (profile?.name || user.email)[0].toUpperCase();
+
+    // Fetch Institute Branding
+    try {
+        const settings = await settingsService.getInstituteSettings();
+        if (settings && settings.name) {
+            document.title = `${document.title.split('-')[0]} - ${settings.name}`;
+            const brandingEl = document.getElementById('branding-title');
+            if (brandingEl) brandingEl.textContent = settings.name;
+        }
+    } catch (e) {
+        console.warn('Could not load institute settings for branding', e);
+    }
 
     // Render Sidebar Nav
     renderSidebarNav(role);
@@ -130,6 +143,7 @@ function renderSidebarNav(role) {
     } else {
         html += renderGroup('Student Portal', [
             { hash: '#dashboard', icon: 'fa-home', text: 'Dashboard' },
+            { hash: '#studentProfile/' + window.currentUserProfile.studentDocId, icon: 'fa-user', text: 'My Profile' },
             { hash: '#attendance', icon: 'fa-clipboard-check', text: 'My Attendance' },
             { hash: '#fees', icon: 'fa-rupee-sign', text: 'My Fees' },
             { hash: '#timetable', icon: 'fa-calendar-alt', text: 'My Timetable' },

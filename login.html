@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - Smart Coaching Class Management System</title>
+    <link rel="icon" type="image/x-icon" href="assets/icons/favicon.ico">
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="assets/icons/favicon-16x16.png">
+    <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
     <link rel="stylesheet" href="css/themes.css">
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/forms.css">
@@ -140,8 +144,11 @@
                     <label for="email">Email Address</label>
                     <input type="email" id="email" class="form-control" required placeholder="name@example.com" autocomplete="email">
                 </div>
+                <div class="form-group" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                    <label for="password" style="margin-bottom: 0;">Password</label>
+                    <a href="#" id="forgot-password-link" style="font-size: 14px; color: var(--primary-color); text-decoration: none;">Forgot Password?</a>
+                </div>
                 <div class="form-group">
-                    <label for="password">Password</label>
                     <div class="password-wrapper">
                         <input type="password" id="password" class="form-control" required placeholder="Enter your password" autocomplete="current-password">
                         <button type="button" class="password-toggle" id="toggle-password" aria-label="Toggle password visibility">
@@ -152,6 +159,23 @@
                 <button type="submit" class="btn btn-primary btn-submit" id="login-btn">
                     <span>Sign In</span>
                 </button>
+                <div style="text-align: center; margin-top: var(--space-6);">
+                    <p style="font-size: 14px; color: var(--text-secondary);">
+                        Are you a student? <a href="register.html" style="color: var(--primary-color); text-decoration: none; font-weight: 600;">Register / Claim Account</a>
+                    </p>
+                </div>
+            </form>
+            <form id="forgot-password-form" style="display: none;">
+                <div class="form-group">
+                    <label for="reset-email">Email Address</label>
+                    <input type="email" id="reset-email" class="form-control" required placeholder="Enter your registered email">
+                </div>
+                <button type="submit" class="btn btn-primary btn-submit" id="reset-btn">
+                    <span>Send Reset Link</span>
+                </button>
+                <div style="text-align: center; margin-top: var(--space-6);">
+                    <a href="#" id="back-to-login" style="font-size: 14px; color: var(--primary-color); text-decoration: none; font-weight: 600;"><i class="fas fa-arrow-left"></i> Back to Login</a>
+                </div>
             </form>
         </div>
     </div>
@@ -160,7 +184,7 @@
     <script type="module" src="js/firebase.js"></script>
     <script type="module" src="js/auth.js"></script>
     <script type="module">
-        import { login, checkAuth } from './js/auth.js';
+        import { login, checkAuth, sendPasswordReset } from './js/auth.js';
         
         // Redirect if already logged in
         checkAuth((user) => {
@@ -176,9 +200,29 @@
             togglePassword.innerHTML = type === 'password' ? '<i class="fas fa-eye"></i>' : '<i class="fas fa-eye-slash"></i>';
         });
 
-        document.getElementById('login-form').addEventListener('submit', async (e) => {
+        const loginForm = document.getElementById('login-form');
+        const forgotForm = document.getElementById('forgot-password-form');
+        const loginHeader = document.querySelector('.login-header');
+        
+        document.getElementById('forgot-password-link').addEventListener('click', (e) => {
             e.preventDefault();
-            const email = document.getElementById('email').value;
+            loginForm.style.display = 'none';
+            forgotForm.style.display = 'block';
+            loginHeader.innerHTML = '<h2>Reset Password</h2><p>Enter your email to receive a reset link</p>';
+            document.getElementById('login-error').style.display = 'none';
+        });
+
+        document.getElementById('back-to-login').addEventListener('click', (e) => {
+            e.preventDefault();
+            forgotForm.style.display = 'none';
+            loginForm.style.display = 'block';
+            loginHeader.innerHTML = '<h2>Welcome back</h2><p>Sign in to your account to continue</p>';
+            document.getElementById('login-error').style.display = 'none';
+        });
+
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('email').value.trim().toLowerCase();
             const password = document.getElementById('password').value;
             const btn = document.getElementById('login-btn');
             const errorDiv = document.getElementById('login-error');
@@ -192,10 +236,49 @@
                 await login(email, password);
                 window.location.href = 'app.html';
             } catch (error) {
-                errorText.textContent = error.message;
+                if (error.code === 'auth/unverified') {
+                    errorText.innerHTML = error.message + '<br><a href="#" id="resend-verification" style="color:var(--primary-color); font-weight:bold; margin-top:5px; display:inline-block;">Resend verification email</a>';
+                    // We need to attach event listener dynamically if we do this, or handle inside auth.js. Let's just show text.
+                    errorText.textContent = error.message;
+                } else {
+                    errorText.textContent = error.message;
+                }
                 errorDiv.style.display = 'flex';
                 btn.disabled = false;
                 btn.innerHTML = 'Sign In';
+            }
+        });
+
+        forgotForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('reset-email').value.trim().toLowerCase();
+            const btn = document.getElementById('reset-btn');
+            const errorDiv = document.getElementById('login-error');
+            const errorText = document.getElementById('error-text');
+            
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Sending...';
+            errorDiv.style.display = 'none';
+
+            try {
+                await sendPasswordReset(email);
+                errorDiv.className = 'error-message';
+                errorDiv.style.backgroundColor = 'var(--success-bg)';
+                errorDiv.style.color = 'var(--success-color)';
+                errorDiv.style.borderColor = 'rgba(16, 185, 129, 0.2)';
+                errorDiv.innerHTML = '<i class="fas fa-check-circle"></i><span id="error-text">Password reset link sent! Check your inbox.</span>';
+                errorDiv.style.display = 'flex';
+                btn.innerHTML = 'Send Reset Link';
+            } catch (error) {
+                errorDiv.className = 'error-message';
+                errorDiv.style.backgroundColor = 'var(--danger-bg)';
+                errorDiv.style.color = 'var(--danger-color)';
+                errorDiv.style.borderColor = 'rgba(239, 68, 68, 0.2)';
+                errorText.textContent = error.message;
+                errorDiv.innerHTML = '<i class="fas fa-exclamation-circle"></i><span id="error-text">' + error.message + '</span>';
+                errorDiv.style.display = 'flex';
+                btn.disabled = false;
+                btn.innerHTML = 'Send Reset Link';
             }
         });
     </script>

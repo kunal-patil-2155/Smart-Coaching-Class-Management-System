@@ -9,12 +9,16 @@ service cloud.firestore {
     
     // Function to check if user is an admin
     function isAdmin() {
-      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
     
     // Function to check if user is a student
     function isStudent() {
-      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'student';
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'student';
     }
 
     // Function to get the current user's studentId
@@ -29,7 +33,17 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
-      allow create: if isAdmin();
+      allow create: if isAdmin() || (
+        isAuthenticated() &&
+        request.auth.uid == userId &&
+        request.auth.token.email_verified == true &&
+        request.resource.data.role == 'student' &&
+        request.resource.data.email == request.auth.token.email.lower() &&
+        exists(/databases/$(database)/documents/students/$(request.resource.data.studentDocId)) &&
+        get(/databases/$(database)/documents/students/$(request.resource.data.studentDocId)).data.email.lower() == request.auth.token.email.lower() &&
+        get(/databases/$(database)/documents/students/$(request.resource.data.studentDocId)).data.studentId == request.resource.data.studentId &&
+        get(/databases/$(database)/documents/students/$(request.resource.data.studentDocId)).data.status == 'Active'
+      );
       allow update: if isAdmin() || (
         isAuthenticated() && 
         request.auth.uid == userId && 
@@ -60,8 +74,15 @@ service cloud.firestore {
     match /batches/{docId} { allow read: if isAuthenticated(); allow write: if isAdmin(); }
     
     match /students/{docId} {
-      allow read: if isAdmin() || (isStudent() && resource.data.studentId == getStudentId());
-      allow write: if isAdmin();
+      allow read: if isAdmin() || 
+                  (isStudent() && resource.data.studentId == getStudentId()) ||
+                  (isAuthenticated() && request.auth.token.email_verified == true && resource.data.email == request.auth.token.email.lower() && resource.data.status == 'Active');
+      allow update: if isAdmin() || (
+        isStudent() && 
+        resource.data.studentId == getStudentId() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoUrl'])
+      );
+      allow create, delete: if isAdmin();
     }
 
     match /attendance/{docId} {

@@ -36,3 +36,9 @@ Thumbs.db
 *.tmp
 *.zip
 .scratch/
+
+# Local Test Dumps & Scripts
+auth_users.json
+.tmp.driveupload/
+.tmp.drivedownload/
+scripts_createRegister.js

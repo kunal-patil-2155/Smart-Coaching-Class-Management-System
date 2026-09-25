@@ -3,6 +3,7 @@ import { batchService } from '../services/batchService.js';
 import { showModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { emptyState, formatDate } from '../utils.js';
+import { userService } from '../services/userService.js';
 
 const Students = {
     async render() {
@@ -94,17 +95,18 @@ const Students = {
 
         const renderTable = (data) => {
             if (data.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7">${emptyState('No students found', 'fa-users')}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="8">${emptyState('No students found', 'fa-users')}</td></tr>`;
                 return;
             }
 
             tbody.innerHTML = data.map(s => {
                 const batch = batches.find(b => b.id === s.batchId);
+                
                 return `
                 <tr>
                     <td>${s.studentId || '-'}</td>
                     <td>
-                        <strong>${s.name || '-'}</strong><br>
+                        <strong><a href="#studentProfile/${s.id}" style="color: var(--primary-color); text-decoration: none;">${s.name || '-'}</a></strong><br>
                         <small class="text-secondary">${s.gender || '-'} | ${s.dob || '-'}</small>
                     </td>
                     <td>
@@ -118,7 +120,11 @@ const Students = {
                         <div class="action-buttons" style="justify-content: flex-end;">
                             <a href="#studentProfile/${s.id}" class="btn-icon" style="color: var(--info-color);" title="View Profile"><i class="fas fa-id-card"></i></a>
                             <button class="btn-icon edit-btn" style="color: var(--primary-color);" data-id="${s.id}" title="Edit"><i class="fas fa-edit"></i></button>
-                            <button class="btn-icon delete-btn" style="color: var(--danger-color);" data-id="${s.id}" title="Deactivate"><i class="fas fa-user-slash"></i></button>
+                            ${s.status === 'Active' 
+                                ? `<button class="btn-icon delete-btn" style="color: var(--danger-color);" data-id="${s.id}" title="Deactivate"><i class="fas fa-user-slash"></i></button>`
+                                : `<button class="btn-icon activate-btn" style="color: var(--success-color);" data-id="${s.id}" title="Reactivate"><i class="fas fa-user-check"></i></button>`
+                            }
+                            <button class="btn-icon permanent-delete-btn" style="color: var(--danger-color); margin-left: 5px;" data-id="${s.id}" title="Permanent Delete"><i class="fas fa-trash"></i></button>
                         </div>
                     </td>
                 </tr>
@@ -127,10 +133,21 @@ const Students = {
             document.querySelectorAll('.delete-btn').forEach(btn => {
                 btn.addEventListener('click', async (e) => {
                     const id = e.currentTarget.getAttribute('data-id');
-                    if (confirm('Are you sure you want to deactivate/delete this student?')) {
-                        // Soft delete / status change is preferred
+                    const student = students.find(s => s.id === id);
+                    if (confirm(`Are you sure you want to deactivate the student record for ${student.name} (${student.studentId || 'No ID'})?\n\nNote: For data integrity, this will safely mark the student as 'Inactive' rather than deleting their historical academic and financial records. Firebase Auth deletion requires server-side Admin SDK access and cannot be performed here.`)) {
                         await studentService.update(id, { status: 'Inactive' });
                         showToast('Student deactivated successfully', 'success');
+                        loadData();
+                    }
+                });
+            });
+
+            document.querySelectorAll('.activate-btn').forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    const id = e.currentTarget.getAttribute('data-id');
+                    if (confirm('Are you sure you want to reactivate this student?')) {
+                        await studentService.update(id, { status: 'Active' });
+                        showToast('Student reactivated successfully', 'success');
                         loadData();
                     }
                 });
@@ -141,6 +158,45 @@ const Students = {
                     const id = e.currentTarget.getAttribute('data-id');
                     const student = students.find(x => x.id === id);
                     openStudentModal(student);
+                });
+            });
+
+            document.querySelectorAll('.permanent-delete-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const id = e.currentTarget.getAttribute('data-id');
+                    const student = students.find(x => x.id === id);
+                    if (!student) return;
+                    
+                    showModal({
+                        title: 'Delete Student?',
+                        saveText: 'Delete Student',
+                        content: `
+                            <p>You are about to permanently delete:</p>
+                            <p style="margin: 10px 0; padding: 10px; background: var(--bg-color); border-radius: 4px;">
+                                <strong>${student.name}</strong><br>
+                                Student ID: ${student.studentId || 'No ID'}
+                            </p>
+                            <p style="color: var(--danger-color); margin-top: 15px; font-weight: bold;">
+                                <i class="fas fa-exclamation-triangle"></i> Warning:
+                            </p>
+                            <p style="color: var(--danger-color); font-size: 13px;">
+                                This action will remove the student's coaching-class profile and application identity link.
+                                Note: This does not delete the underlying Firebase Authentication account.
+                            </p>
+                        `,
+                        onSave: async () => {
+                            try {
+                                await studentService.deleteStudentAndIdentity(student.id);
+                                showToast('Student profile deleted successfully.', 'success');
+                                loadData();
+                                return true;
+                            } catch (err) {
+                                console.error('Delete failed:', err);
+                                showToast('Failed to delete student.', 'error');
+                                return false;
+                            }
+                        }
+                    });
                 });
             });
         };
@@ -171,7 +227,7 @@ const Students = {
                         </div>
                         <div class="form-row">
                             <div class="form-group">
-                                <label>Email *</label>
+                                <label>Student Login Email *</label>
                                 <input type="email" id="stu-email" class="form-control" required value="${student?.email || ''}">
                             </div>
                             <div class="form-group">
@@ -231,12 +287,15 @@ const Students = {
                         return false;
                     }
 
+                    // Normalize email
+                    data.email = data.email.trim().toLowerCase();
+
                     if (student) {
                         await studentService.update(student.id, data);
                         showToast('Student updated successfully', 'success');
                     } else {
                         await studentService.create(data);
-                        showToast('Student added successfully', 'success');
+                        showToast('Student profile created successfully', 'success');
                     }
                     
                     loadData();

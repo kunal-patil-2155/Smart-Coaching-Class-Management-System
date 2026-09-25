@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register - Smart Coaching Class Management System</title>
+    <link rel="icon" type="image/x-icon" href="assets/icons/favicon.ico">
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="assets/icons/favicon-16x16.png">
+    <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+    <link rel="stylesheet" href="css/themes.css">
+    <link rel="stylesheet" href="css/main.css">
+    <link rel="stylesheet" href="css/forms.css">
+    <link rel="stylesheet" href="css/components.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, var(--primary-light) 0%, var(--bg-color) 100%);
+            margin: 0;
+            padding: var(--space-4);
+        }
+        .login-wrapper {
+            display: flex;
+            width: 100%;
+            max-width: 1000px;
+            background-color: var(--surface-color);
+            border-radius: var(--radius-xl);
+            box-shadow: var(--shadow-xl);
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+        }
+        .login-branding {
+            flex: 1;
+            background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-hover) 100%);
+            color: white;
+            padding: var(--space-10);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        .login-branding h1 {
+            color: white;
+            font-size: 32px;
+            margin-bottom: var(--space-4);
+            font-weight: 700;
+            line-height: 1.2;
+        }
+        .login-branding p {
+            font-size: 16px;
+            color: rgba(255, 255, 255, 0.9);
+            line-height: 1.6;
+        }
+        .login-container {
+            flex: 1;
+            padding: var(--space-10) var(--space-8);
+            max-width: 480px;
+            background-color: var(--surface-color);
+        }
+        .login-header {
+            margin-bottom: var(--space-8);
+        }
+        .login-header h2 {
+            font-size: 24px;
+            color: var(--text-primary);
+            margin-bottom: var(--space-2);
+        }
+        .login-header p {
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+        .error-message {
+            color: var(--danger-color);
+            background: var(--danger-bg);
+            padding: var(--space-3);
+            border-radius: var(--radius-md);
+            margin-bottom: var(--space-5);
+            display: none;
+            font-size: 14px;
+            border: 1px solid rgba(239, 68, 68, 0.2);
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+        }
+        .password-wrapper {
+            position: relative;
+        }
+        .password-toggle {
+            position: absolute;
+            right: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+            cursor: pointer;
+            background: none;
+            border: none;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .password-toggle:hover {
+            color: var(--text-primary);
+        }
+        .btn-submit {
+            width: 100%;
+            margin-top: var(--space-4);
+            padding: 12px;
+            font-size: 16px;
+        }
+        @media (max-width: 768px) {
+            .login-branding {
+                display: none;
+            }
+            .login-container {
+                padding: var(--space-8) var(--space-6);
+            }
+            .login-wrapper {
+                max-width: 400px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="login-wrapper">
+        <div class="login-branding">
+            <h1>Smart Coaching Class Management System</h1>
+            <p>A complete digital workspace for managing students, attendance, fees, and academic performance.</p>
+        </div>
+        <div class="login-container">
+            <div class="login-header">
+                <h2>Welcome back</h2>
+                <p>Sign in to your account to continue</p>
+            </div>
+            <div id="login-error" class="error-message" style="display: none;">
+                <i class="fas fa-exclamation-circle"></i>
+                <span id="error-text"></span>
+            </div>
+            
+            <form id="register-form">
+                <div class="form-group">
+                    <label for="email">Registered Email Address</label>
+                    <input type="email" id="email" class="form-control" required placeholder="name@example.com" autocomplete="email">
+                </div>
+                <div class="form-group">
+                    <label for="password">Create Password</label>
+                    <div class="password-wrapper">
+                        <input type="password" id="password" class="form-control" required placeholder="Enter your password" minlength="6">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="confirm-password">Confirm Password</label>
+                    <div class="password-wrapper">
+                        <input type="password" id="confirm-password" class="form-control" required placeholder="Confirm your password" minlength="6">
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-submit" id="register-btn">
+                    <span>Register Account</span>
+                </button>
+                <div style="text-align: center; margin-top: var(--space-6);">
+                    <p style="font-size: 14px; color: var(--text-secondary);">
+                        Already verified? <a href="login.html" style="color: var(--primary-color); text-decoration: none; font-weight: 600;">Back to Login</a>
+                    </p>
+                </div>
+            </form>
+
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script type="module" src="js/firebase.js"></script>
+    <script type="module" src="js/auth.js"></script>
+    
+    <script type="module">
+        import { registerStudent } from "./js/auth.js";
+        
+        document.getElementById("register-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const email = document.getElementById("email").value.trim().toLowerCase();
+            const password = document.getElementById("password").value;
+            const confirmPassword = document.getElementById("confirm-password").value;
+            const btn = document.getElementById("register-btn");
+            const errorDiv = document.getElementById("login-error");
+            const errorText = document.getElementById("error-text");
+            
+            if (password !== confirmPassword) {
+                errorText.textContent = "Passwords do not match.";
+                errorDiv.style.display = "flex";
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = "<i class=\"fas fa-circle-notch fa-spin\"></i> Registering...";
+            errorDiv.style.display = "none";
+            
+            try {
+                await registerStudent(email, password);
+                
+                errorDiv.className = "error-message";
+                errorDiv.style.backgroundColor = "var(--success-bg)";
+                errorDiv.style.color = "var(--success-color)";
+                errorDiv.style.borderColor = "rgba(16, 185, 129, 0.2)";
+                errorDiv.innerHTML = "<i class=\"fas fa-check-circle\"></i><span id=\"error-text\">Account created. Please verify your email address using the verification link sent to your inbox before continuing.</span>";
+                errorDiv.style.display = "flex";
+                
+                document.getElementById("register-form").reset();
+                btn.innerHTML = "Register Account";
+            } catch (error) {
+                errorDiv.className = "error-message";
+                errorDiv.style.backgroundColor = "var(--danger-bg)";
+                errorDiv.style.color = "var(--danger-color)";
+                errorDiv.style.borderColor = "rgba(239, 68, 68, 0.2)";
+                errorText.textContent = error.message;
+                errorDiv.innerHTML = "<i class=\"fas fa-exclamation-circle\"></i><span id=\"error-text\">" + error.message + "</span>";
+                errorDiv.style.display = "flex";
+                btn.disabled = false;
+                btn.innerHTML = "Register Account";
+            }
+        });
+    </script>
+</body>
+</html>

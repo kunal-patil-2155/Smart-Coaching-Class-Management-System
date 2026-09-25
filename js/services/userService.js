@@ -12,6 +12,13 @@ class UserService extends BaseService {
         const docSnap = await getDoc(docRef);
         return docSnap.exists() ? docSnap.data() : null;
     }
+
+    async getByStudentDocId(studentDocId) {
+        const { query, collection, where, getDocs } = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+        const q = query(collection(db, this.collectionName), where('studentDocId', '==', studentDocId));
+        const snapshot = await getDocs(q);
+        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    }
 }
 
 export const userService = new UserService();

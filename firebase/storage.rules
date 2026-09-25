@@ -12,8 +12,12 @@ service firebase.storage {
 
     match /materials/{allPaths=**} {
       allow read: if isAuthenticated();
-      // Only admin can write/delete, and uploads must be under 5MB
       allow write: if isAdmin() && (request.resource == null || request.resource.size < 5242880);
+    }
+
+    match /students/{studentDocId}/profile/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if (isAdmin() || (isAuthenticated() && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.studentDocId == studentDocId)) && (request.resource == null || (request.resource.size < 5242880 && request.resource.contentType.matches('image/.*')));
     }
   }
 }
