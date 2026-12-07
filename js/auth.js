@@ -1,13 +1,63 @@
 // auth.js
 import { auth, db } from './firebase.js';
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence, EmailAuthProvider, reauthenticateWithCredential, verifyBeforeUpdateEmail, updatePassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js';
-import { doc, getDoc, setDoc, collection, query, where, getDocs } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
+import { doc, getDoc, setDoc, collection, query, where, getDocs, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 
 export let currentUser = null;
 export let currentUserRole = null;
 export let currentUserProfile = null;
 
+export const ALLOWED_AUTH_ROLES = Object.freeze(['Owner', 'student']);
+const SAFE_INSTITUTE_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
+
+export const isPrivilegedRole = (role) => role === 'Owner';
+
+export const isValidProfileInstituteId = (profile) => {
+    if (!profile || !('instituteId' in profile) || profile.instituteId === undefined) {
+        return true;
+    }
+    return typeof profile.instituteId === 'string' && SAFE_INSTITUTE_ID_REGEX.test(profile.instituteId);
+};
+
 let isAuthenticating = false;
+
+async function verifyStudentClaimAccess(studentDocId, uid, conflictMessage, { isPreClaim = false } = {}) {
+    try {
+        const claimSnap = await getDoc(doc(db, 'student_claims', studentDocId));
+        if (claimSnap.exists()) {
+            const claimData = claimSnap.data();
+            if (claimData?.uid && claimData.uid !== uid) {
+                throw { code: 'auth/unauthorized', message: conflictMessage };
+            }
+        }
+    } catch (claimErr) {
+        if (claimErr?.code === 'auth/unauthorized') {
+            throw claimErr;
+        }
+        if (claimErr?.code === 'permission-denied') {
+            console.warn(`[AUTH] Permission denied reading student_claims/${studentDocId} for uid=${uid} (claim owned by another account).`);
+            throw { code: 'auth/unauthorized', message: conflictMessage };
+        }
+        const errCode = claimErr?.code || 'unknown';
+        const isNetworkError = errCode === 'unavailable' ||
+            errCode === 'deadline-exceeded' ||
+            errCode === 'auth/network-request-failed' ||
+            /network|offline|timeout/i.test(claimErr?.message || '');
+        console.error(`[AUTH] Unexpected error reading student_claims/${studentDocId} (${errCode}):`, claimErr?.message || claimErr);
+        if (isNetworkError) {
+            throw {
+                code: 'auth/network-request-failed',
+                message: isPreClaim
+                    ? 'Unable to verify student claim due to a network error. Please try again.'
+                    : 'Unable to verify student account status due to a network error. Please try again.'
+            };
+        }
+        throw {
+            code: 'auth/internal-error',
+            message: 'Unable to verify student account status right now. Please try again or contact the administrator.'
+        };
+    }
+}
 
 export const login = async (email, password) => {
     isAuthenticating = true;
@@ -17,6 +67,12 @@ export const login = async (email, password) => {
         const user = userCredential.user;
         console.log(`[AUTH STEP 1] Firebase Auth successful. uid = ${user.uid}`);
         
+        try {
+            await user.reload();
+        } catch (reloadErr) {
+            console.warn('[AUTH STEP 1] user.reload warning:', reloadErr);
+        }
+
         console.log(`[AUTH STEP 2] Reading users/${user.uid}`);
         let userDoc;
         try {
@@ -50,26 +106,77 @@ export const login = async (email, password) => {
                 throw { code: 'auth/unauthorized', message: 'Your email is not registered with the coaching class. Please contact the administrator.' };
             }
 
-            const studentData = snap.docs[0].data();
+            if (snap.size > 1) {
+                await signOut(auth);
+                throw { code: 'auth/unauthorized', message: 'Multiple student records found for this email address. Please contact the administrator.' };
+            }
+
+            const studentDoc = snap.docs[0];
+            const studentData = studentDoc.data();
             if (studentData.status !== 'Active') {
                 await signOut(auth);
                 throw { code: 'auth/unauthorized', message: 'Your student account is currently inactive. Please contact the class administrator.' };
             }
 
+            if (studentData.authUid && studentData.authUid !== user.uid) {
+                await signOut(auth);
+                throw { code: 'auth/unauthorized', message: 'This student profile is already linked to another account. Contact the administrator.' };
+            }
+
+            // Check if claim already exists in student_claims collection
             try {
-                await setDoc(doc(db, 'users', user.uid), {
+                await verifyStudentClaimAccess(
+                    studentDoc.id,
+                    user.uid,
+                    'This student profile has already been claimed by another account. Please contact the administrator.',
+                    { isPreClaim: true }
+                );
+            } catch (claimErr) {
+                await signOut(auth);
+                throw claimErr;
+            }
+
+            try {
+                const batch = writeBatch(db);
+                const claimRef = doc(db, 'student_claims', studentDoc.id);
+                const userRef = doc(db, 'users', user.uid);
+
+                batch.set(claimRef, {
+                    uid: user.uid,
+                    studentDocId: studentDoc.id,
+                    verifiedEmail: user.email.toLowerCase(),
+                    claimedAt: serverTimestamp()
+                });
+
+                batch.set(userRef, {
                     role: 'student',
                     email: user.email.toLowerCase(),
                     studentId: studentData.studentId,
-                    studentDocId: snap.docs[0].id
+                    studentDocId: studentDoc.id,
+                    ...(studentData.instituteId && SAFE_INSTITUTE_ID_REGEX.test(studentData.instituteId)
+                        ? { instituteId: studentData.instituteId }
+                        : {}),
+                    status: 'Active',
+                    createdAt: serverTimestamp()
                 });
-                userDoc = await getDoc(doc(db, 'users', user.uid));
+
+                await batch.commit();
+                userDoc = await getDoc(userRef);
             } catch (e) {
                 await signOut(auth);
+                if (e.code === 'permission-denied' || e.message?.includes('permission') || e.code === 'already-exists') {
+                    throw { code: 'auth/unauthorized', message: 'This student profile has already been claimed by another account. Please contact the administrator.' };
+                }
                 throw { code: 'auth/unauthorized', message: 'Could not claim student profile. The profile may already be linked to another account.' };
             }
         } else {
-            if (userDoc.data().role === 'student' && !user.emailVerified) {
+            const existingData = userDoc.data();
+            if ('status' in existingData && existingData.status !== undefined && existingData.status !== 'Active') {
+                await signOut(auth);
+                throw { code: 'auth/unauthorized', message: 'Your account is disabled. Please contact the administrator.' };
+            }
+
+            if (existingData.role === 'student' && !user.emailVerified) {
                 await signOut(auth);
                 throw { code: 'auth/unverified', message: 'Please verify your email address before logging in.' };
             }
@@ -78,59 +185,74 @@ export const login = async (email, password) => {
         const profile = userDoc.data();
         console.log(`[AUTH STEP 3] users profile loaded. role = ${profile.role}, studentId = ${profile.studentId}, studentDocId = ${profile.studentDocId}`);
         
-        if (!['admin', 'student'].includes(profile.role)) {
+        if (!ALLOWED_AUTH_ROLES.includes(profile.role)) {
             await signOut(auth);
             throw { code: 'auth/unauthorized', message: 'Account role is not configured. Contact administrator.' };
         }
 
+        if (!isValidProfileInstituteId(profile)) {
+            await signOut(auth);
+            throw { code: 'auth/unauthorized', message: 'Account institute configuration is invalid. Contact administrator.' };
+        }
+
         if (profile.role === 'student') {
-            if (!profile.studentId) {
+            if (!profile.studentId || !profile.studentDocId) {
                 await signOut(auth);
                 throw { code: 'auth/unauthorized', message: 'Student account is not linked to a student record. Contact administrator.' };
             }
             
-            console.log(`[AUTH STEP 4] Querying students by studentId == ${profile.studentId}`);
-            let snap;
+            console.log(`[AUTH STEP 4] Querying students doc ${profile.studentDocId}`);
+            let studentSnap;
             try {
-                const q = query(collection(db, 'students'), where('studentId', '==', profile.studentId));
-                snap = await getDocs(q);
+                studentSnap = await getDoc(doc(db, 'students', profile.studentDocId));
             } catch (e) {
-                console.error(`[AUTH STEP 4] Error querying students collection:`, e.code, e.message);
+                console.error(`[AUTH STEP 4] Error fetching student record:`, e.code, e.message);
                 throw e;
             }
             
-            console.log(`[AUTH STEP 5] students query result count = ${snap.empty ? 0 : snap.size}`);
-            if (!snap.empty) {
-                const studentData = snap.docs[0].data();
-                
-                if (studentData.status !== 'Active') {
-                    await signOut(auth);
-                    throw { code: 'auth/unauthorized', message: 'Your student account is currently inactive. Please contact the class administrator.' };
-                }
-
-                profile.studentDocId = snap.docs[0].id;
-                profile.name = studentData.name;
-                profile.batchId = studentData.batchId;
-                
-                if (userDoc.data().studentDocId !== profile.studentDocId) {
-                    console.log(`[AUTH STEP 6] Backfilling users/${user.uid}.studentDocId with ${profile.studentDocId}`);
-                    try {
-                        await setDoc(doc(db, 'users', user.uid), { studentDocId: profile.studentDocId }, { merge: true });
-                        console.log(`[AUTH STEP 6] Backfill successful`);
-                    } catch (e) {
-                        console.error(`[AUTH STEP 6] Error backfilling studentDocId to user document:`, e.code, e.message);
-                        throw e; // We want to know if this fails
-                    }
-                } else {
-                    console.log(`[AUTH STEP 6] Backfill skipped, studentDocId already matches`);
-                }
-            } else {
+            if (!studentSnap.exists()) {
                 await signOut(auth);
-                throw { code: 'auth/unauthorized', message: 'Student record not found for linked student ID.' };
+                throw { code: 'auth/unauthorized', message: 'Linked student record not found in the database. Contact administrator.' };
             }
+
+            const studentData = studentSnap.data();
+            
+            if (studentData.status !== 'Active') {
+                await signOut(auth);
+                throw { code: 'auth/unauthorized', message: 'Your student account is currently inactive. Please contact the class administrator.' };
+            }
+
+            if (studentData.studentId !== profile.studentId) {
+                await signOut(auth);
+                throw { code: 'auth/unauthorized', message: 'Student record ID mismatch detected. Contact administrator.' };
+            }
+
+            if (studentData.authUid && studentData.authUid !== user.uid) {
+                await signOut(auth);
+                throw { code: 'auth/unauthorized', message: 'Student record is bound to another user account. Contact administrator.' };
+            }
+
+            if (profile.instituteId && studentData.instituteId && profile.instituteId !== studentData.instituteId) {
+                await signOut(auth);
+                throw { code: 'auth/unauthorized', message: 'Student institute mismatch detected. Contact administrator.' };
+            }
+
+            try {
+                await verifyStudentClaimAccess(
+                    profile.studentDocId,
+                    user.uid,
+                    'Student record is bound to another user account. Contact administrator.'
+                );
+            } catch (claimErr) {
+                await signOut(auth);
+                throw claimErr;
+            }
+
+            profile.name = studentData.name;
+            profile.batchId = studentData.batchId;
         }
 
-        if (profile.role === 'admin' && profile.email !== user.email) {
+        if (profile.role === 'Owner' && profile.email !== user.email) {
             console.log(`[AUTH STEP 6.5] Syncing admin email to users/${user.uid}`);
             try {
                 await setDoc(doc(db, 'users', user.uid), { email: user.email }, { merge: true });
@@ -145,7 +267,7 @@ export const login = async (email, password) => {
         currentUserProfile = profile;
         return user;
     } catch (error) {
-        if (error.code === 'auth/unauthorized' && error.message) {
+        if ((error.code === 'auth/unauthorized' || error.code === 'auth/unverified') && error.message) {
             throw new Error(error.message);
         }
         throw new Error(getErrorMessage(error.code) || error.message);
@@ -155,21 +277,66 @@ export const login = async (email, password) => {
 };
 
 export const logout = async () => {
-    await signOut(auth);
-    window.location.href = 'login.html';
+    try {
+        await signOut(auth);
+    } catch (e) {
+        console.warn('SignOut warning:', e);
+    }
+    currentUser = null;
+    currentUserRole = null;
+    currentUserProfile = null;
+    if (typeof window !== 'undefined') {
+        window.currentUser = null;
+        window.currentUserRole = null;
+        window.currentUserProfile = null;
+        window.location.href = 'login.html';
+    }
 };
 
 export const checkAuth = (callback) => {
     return onAuthStateChanged(auth, async (user) => {
         if (user) {
             currentUser = user;
-            if (!currentUserRole) {
+            try {
+                await user.reload();
+            } catch (reloadErr) {
+                console.warn('[checkAuth] user.reload failed (account may be deleted/disabled)', reloadErr);
+                await signOut(auth);
+                currentUser = null;
+                currentUserRole = null;
+                currentUserProfile = null;
+                callback(null, null, null);
+                return;
+            }
+
+            try {
                 const userDoc = await getDoc(doc(db, 'users', user.uid));
-                if (userDoc.exists() && ['admin', 'student'].includes(userDoc.data().role)) {
+                if (userDoc.exists() && ALLOWED_AUTH_ROLES.includes(userDoc.data().role) && isValidProfileInstituteId(userDoc.data())) {
                     let profile = userDoc.data();
                     
+                    if ('status' in profile && profile.status !== undefined && profile.status !== 'Active') {
+                        console.warn('[checkAuth] User account status is disabled, inactive, or unrecognized.');
+                        await signOut(auth);
+                        currentUser = null;
+                        currentUserRole = null;
+                        currentUserProfile = null;
+                        callback(null, null, null);
+                        return;
+                    }
+
                     if (profile.role === 'student') {
-                        if (!profile.studentId) {
+                        if (!user.emailVerified) {
+                            console.warn('[checkAuth] Student email is not verified.');
+                            await signOut(auth);
+                            currentUser = null;
+                            currentUserRole = null;
+                            currentUserProfile = null;
+                            callback(null, null, null);
+                            return;
+                        }
+
+                        if (!profile.studentId || !profile.studentDocId) {
+                            console.warn('[checkAuth] Missing studentId or studentDocId in user doc.');
                             await signOut(auth);
                             currentUser = null;
                             currentUserRole = null;
@@ -178,32 +345,9 @@ export const checkAuth = (callback) => {
                             return;
                         }
                         
-                        const q = query(collection(db, 'students'), where('studentId', '==', profile.studentId));
-                        const snap = await getDocs(q);
-                        if (!snap.empty) {
-                            const studentData = snap.docs[0].data();
-                            
-                            if (studentData.status !== 'Active') {
-                                await signOut(auth);
-                                currentUser = null;
-                                currentUserRole = null;
-                                currentUserProfile = null;
-                                callback(null, null, null);
-                                return;
-                            }
-
-                            profile.studentDocId = snap.docs[0].id;
-                            profile.name = studentData.name;
-                            profile.batchId = studentData.batchId;
-                            
-                            if (userDoc.data().studentDocId !== profile.studentDocId) {
-                                try {
-                                    await setDoc(doc(db, 'users', user.uid), { studentDocId: profile.studentDocId }, { merge: true });
-                                } catch (err) {
-                                    console.warn('Could not backfill studentDocId to user document in checkAuth', err);
-                                }
-                            }
-                        } else {
+                        const studentSnap = await getDoc(doc(db, 'students', profile.studentDocId));
+                        if (!studentSnap.exists()) {
+                            console.warn('[checkAuth] Linked student record not found.');
                             await signOut(auth);
                             currentUser = null;
                             currentUserRole = null;
@@ -211,9 +355,60 @@ export const checkAuth = (callback) => {
                             callback(null, null, null);
                             return;
                         }
+
+                        const studentData = studentSnap.data();
+                        
+                        if (studentData.status !== 'Active') {
+                            console.warn('[checkAuth] Student account is inactive.');
+                            await signOut(auth);
+                            currentUser = null;
+                            currentUserRole = null;
+                            currentUserProfile = null;
+                            callback(null, null, null);
+                            return;
+                        }
+
+                        if (studentData.studentId !== profile.studentId) {
+                            console.warn('[checkAuth] Student ID mismatch.');
+                            await signOut(auth);
+                            currentUser = null;
+                            currentUserRole = null;
+                            currentUserProfile = null;
+                            callback(null, null, null);
+                            return;
+                        }
+
+                        if (studentData.authUid && studentData.authUid !== user.uid) {
+                            console.warn('[checkAuth] Student authUid binding conflict.');
+                            await signOut(auth);
+                            currentUser = null;
+                            currentUserRole = null;
+                            currentUserProfile = null;
+                            callback(null, null, null);
+                            return;
+                        }
+
+                        try {
+                            await verifyStudentClaimAccess(
+                                profile.studentDocId,
+                                user.uid,
+                                'Student record is bound to another user account. Contact administrator.'
+                            );
+                        } catch (claimErr) {
+                            console.warn('[checkAuth] Failing closed on student_claims verification:', claimErr?.code, claimErr?.message);
+                            await signOut(auth);
+                            currentUser = null;
+                            currentUserRole = null;
+                            currentUserProfile = null;
+                            callback(null, null, null);
+                            return;
+                        }
+
+                        profile.name = studentData.name;
+                        profile.batchId = studentData.batchId;
                     }
                     
-                    if (profile.role === 'admin' && profile.email !== user.email) {
+                    if (profile.role === 'Owner' && profile.email !== user.email) {
                         try {
                             await setDoc(doc(db, 'users', user.uid), { email: user.email }, { merge: true });
                             profile.email = user.email;
@@ -228,7 +423,16 @@ export const checkAuth = (callback) => {
                     if (isAuthenticating) {
                         return; // Allow intentional login/registration flow to manage this
                     }
-                    // Never silently treat an account without a valid application profile as a student.
+                    await signOut(auth);
+                    currentUser = null;
+                    currentUserRole = null;
+                    currentUserProfile = null;
+                    callback(null, null, null);
+                    return;
+                }
+            } catch (err) {
+                console.error('[checkAuth] Error verifying user profile:', err);
+                if (!isAuthenticating) {
                     await signOut(auth);
                     currentUser = null;
                     currentUserRole = null;
@@ -242,15 +446,15 @@ export const checkAuth = (callback) => {
             currentUserRole = null;
             currentUserProfile = null;
         }
-        callback(user, currentUserRole, currentUserProfile);
+        callback(currentUser, currentUserRole, currentUserProfile);
     });
 };
 
 const getErrorMessage = (code) => {
     switch (code) {
-        case 'auth/invalid-credential': return 'Invalid email or password.';
-        case 'auth/user-not-found': return 'No user found with this email.';
-        case 'auth/wrong-password': return 'Incorrect password.';
+        case 'auth/invalid-credential':
+        case 'auth/user-not-found':
+        case 'auth/wrong-password': return 'Invalid email or password.';
         case 'auth/email-already-in-use': return 'This email address is already associated with another account.';
         case 'auth/invalid-email': return 'Please enter a valid email address.';
         case 'auth/requires-recent-login': return 'Please re-authenticate before changing sensitive account information.';
@@ -263,7 +467,7 @@ const getErrorMessage = (code) => {
 };
 
 export const changeAdminEmail = async (currentPassword, newEmail) => {
-    if (!currentUser || currentUserRole !== 'admin') {
+    if (!currentUser || !isPrivilegedRole(currentUserRole)) {
         throw new Error('Unauthorized');
     }
     
@@ -285,7 +489,7 @@ export const changeAdminEmail = async (currentPassword, newEmail) => {
 };
 
 export const changeUserPassword = async (currentPassword, newPassword) => {
-    if (!currentUser || !['admin', 'student'].includes(currentUserRole)) {
+    if (!currentUser || !ALLOWED_AUTH_ROLES.includes(currentUserRole)) {
         throw new Error('Unauthorized');
     }
     

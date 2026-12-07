@@ -2,29 +2,30 @@
 import { checkAuth, logout, currentUser, currentUserRole, currentUserProfile } from './auth.js';
 import { Router } from './router.js';
 import { settingsService } from './services/settingsService.js';
+import { CANONICAL_ROLES, getSidebarNavGroups } from './permissions.js';
 
 // Define Routes
 const routes = {
     'dashboard': { title: 'Dashboard', module: 'dashboard' },
-    'students': { title: 'Students', module: 'students', role: ['admin'] },
-    'academic': { title: 'Academic Config', module: 'academic', role: ['admin'] },
-    'batches': { title: 'Batches', module: 'batches', role: ['admin'] },
+    'students': { title: 'Students', module: 'students', role: ['Owner'] },
+    'academic': { title: 'Academic Config', module: 'academic', role: ['Owner'] },
+    'batches': { title: 'Batches', module: 'batches', role: ['Owner'] },
     'timetable': { title: 'Timetable', module: 'timetable' },
-    'attendance': { title: 'Attendance', module: 'attendance', role: ['admin', 'student'] },
-    'fees': { title: 'Fees & Payments', module: 'fees', role: ['admin', 'student'] },
-    'tests': { title: 'Tests', module: 'tests', role: ['admin', 'student'] },
+    'attendance': { title: 'Attendance', module: 'attendance', role: ['Owner', 'student'] },
+    'fees': { title: 'Fees & Payments', module: 'fees', role: ['Owner', 'student'] },
+    'tests': { title: 'Tests', module: 'tests', role: ['Owner', 'student'] },
     'results': { title: 'Results', module: 'results' },
     'materials': { title: 'Study Materials', module: 'materials' },
     'announcements': { title: 'Announcements', module: 'announcements' },
-    'reports': { title: 'Reports', module: 'reports', role: ['admin'] },
+    'reports': { title: 'Reports', module: 'reports', role: ['Owner'] },
     'settings': { title: 'Settings', module: 'settings' },
-    'studentProfile': { title: 'Student Profile', module: 'studentProfile', role: ['admin', 'student'] }
+    'studentProfile': { title: 'Student Profile', module: 'studentProfile', role: ['Owner', 'student'] }
 };
 
 document.addEventListener('DOMContentLoaded', () => {
     // Auth Check
     checkAuth((user, role, profile) => {
-        if (!user || !['admin', 'student'].includes(role)) {
+        if (!user || !CANONICAL_ROLES.includes(role)) {
             window.location.href = 'login.html';
             return;
         }
@@ -109,57 +110,10 @@ function renderSidebarNav(role) {
         return groupHtml;
     };
 
-    if (role === 'admin') {
-        html += renderGroup('Main', [
-            { hash: '#dashboard', icon: 'fa-home', text: 'Dashboard' }
-        ]);
-        
-        html += renderGroup('Management', [
-            { hash: '#students', icon: 'fa-user-graduate', text: 'Students' }
-        ]);
-        
-        html += renderGroup('Academic', [
-            { hash: '#academic', icon: 'fa-book', text: 'Academic Config' },
-            { hash: '#batches', icon: 'fa-users', text: 'Batches' },
-            { hash: '#timetable', icon: 'fa-calendar-alt', text: 'Timetable' }
-        ]);
-        
-        html += renderGroup('Operations', [
-            { hash: '#attendance', icon: 'fa-clipboard-check', text: 'Attendance' },
-            { hash: '#fees', icon: 'fa-rupee-sign', text: 'Fees' },
-            { hash: '#tests', icon: 'fa-file-alt', text: 'Tests' },
-            { hash: '#results', icon: 'fa-chart-bar', text: 'Results' },
-            { hash: '#materials', icon: 'fa-file-pdf', text: 'Study Materials' },
-            { hash: '#announcements', icon: 'fa-bullhorn', text: 'Announcements' }
-        ]);
-        
-        html += renderGroup('Analytics', [
-            { hash: '#reports', icon: 'fa-chart-pie', text: 'Reports' }
-        ]);
-        
-        html += renderGroup('System', [
-            { hash: '#settings', icon: 'fa-cog', text: 'Settings' }
-        ]);
-    } else {
-        html += renderGroup('Student Portal', [
-            { hash: '#dashboard', icon: 'fa-home', text: 'Dashboard' },
-            { hash: '#studentProfile/' + window.currentUserProfile.studentDocId, icon: 'fa-user', text: 'My Profile' },
-            { hash: '#attendance', icon: 'fa-clipboard-check', text: 'My Attendance' },
-            { hash: '#fees', icon: 'fa-rupee-sign', text: 'My Fees' },
-            { hash: '#timetable', icon: 'fa-calendar-alt', text: 'My Timetable' },
-            { hash: '#tests', icon: 'fa-file-alt', text: 'My Tests' },
-            { hash: '#results', icon: 'fa-chart-bar', text: 'My Results' }
-        ]);
-        
-        html += renderGroup('Resources', [
-            { hash: '#materials', icon: 'fa-file-pdf', text: 'Study Materials' },
-            { hash: '#announcements', icon: 'fa-bullhorn', text: 'Announcements' }
-        ]);
-        
-        html += renderGroup('System', [
-            { hash: '#settings', icon: 'fa-cog', text: 'Settings' }
-        ]);
-    }
+    const groups = getSidebarNavGroups(role, window.currentUserProfile?.studentDocId || '');
+    groups.forEach((group) => {
+        html += renderGroup(group.title, group.items);
+    });
 
     nav.innerHTML = html;
 }
